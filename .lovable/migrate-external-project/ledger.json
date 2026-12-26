@@ -1,0 +1,33 @@
+{
+  "source": "uploaded code archive",
+  "capabilities": [
+    {
+      "capability": "TanStack app, routes and shared marketplace",
+      "source": "archive/src",
+      "outcome": "preserve",
+      "status": "verified",
+      "next_action": null
+    },
+    {
+      "capability": "Local demo state and simulated accounts",
+      "source": "marketplace/store.tsx",
+      "outcome": "preserve; no backend requested",
+      "status": "verified for tested demo flows",
+      "next_action": null
+    },
+    {
+      "capability": "Existing CDN image pointers",
+      "source": "archive/src/assets",
+      "outcome": "Original pointers unavailable; replaced with user-approved generated illustrations; legacy remapping preserved",
+      "status": "verified",
+      "next_action": null
+    },
+    {
+      "capability": "Database, providers, webhooks and schedules",
+      "source": "source inspection",
+      "outcome": "none detected; do not introduce",
+      "status": "not applicable",
+      "next_action": null
+    }
+  ]
+}
