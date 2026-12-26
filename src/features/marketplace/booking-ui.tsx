@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, Wrench, Clock, Phone, MapPin } from "lucide-react";
+import { Check, Wrench, Clock, Phone, MapPin, Navigation, Mic } from "lucide-react";
 import { toast } from "sonner";
 import { useDemo } from "./store";
 import { activeUserId, canOperate } from "./operations";
@@ -19,6 +19,8 @@ import {
 import { Heading, Pick } from "./ui";
 import { readPhotos, regions } from "./listing-ui";
 import { MarketplaceImage } from "./media";
+import { LocationPickerMap, LiveNavigationMap, formatCoords } from "./maps";
+import { VoiceNoteRecorder } from "./voice-note";
 const steps = [
   "Select service",
   "Vehicle details",
@@ -59,6 +61,13 @@ export function BookMechanicPage() {
     setError("");
   };
   const saved = state.vehicles.filter((v) => v.ownerId === activeUserId(state));
+  const availableMechanicsCount = state.users.filter(
+    (u) =>
+      u.role === "Mechanic" &&
+      u.status !== "Suspended" &&
+      u.id &&
+      state.mechanicAvailability[u.id] !== false,
+  ).length;
   function next() {
     if (!canOperate(state)) {
       setError("This account is suspended. Your booking was not submitted.");
@@ -236,6 +245,24 @@ export function BookMechanicPage() {
           )}
           {step === 2 && (
             <div className="stack">
+              <VoiceNoteRecorder
+                availableMechanicsCount={availableMechanicsCount}
+                onTranscribed={(transcript) => {
+                  setB((p) => ({
+                    ...p,
+                    voiceTranscript: transcript,
+                    description: p.description.trim()
+                      ? `${p.description.trim()}\n${transcript}`
+                      : transcript,
+                  }));
+                  setError("");
+                  toast.success("Voice note transcribed");
+                }}
+                onApplyRecommendation={(service, urgency) => {
+                  update({ service, urgency });
+                  toast.success(`Matched service: ${service} (${urgency})`);
+                }}
+              />
               <label className="field">
                 Problem description
                 <textarea
@@ -292,48 +319,64 @@ export function BookMechanicPage() {
             </div>
           )}
           {step === 3 && (
-            <div className="form-grid">
-              <label className="field">
-                Region
-                <Pick
-                  label="Booking region"
-                  value={b.location}
-                  options={regions}
-                  onChange={(location) => update({ location })}
-                />
-              </label>
-              <label className="field">
-                Area
-                <input
-                  value={b.area}
-                  onChange={(e) => update({ area: e.target.value })}
-                  placeholder="Serekunda"
-                />
-              </label>
-              <label className="field">
-                Neighbourhood
-                <input value={neighbourhood} onChange={(e) => setNeighbourhood(e.target.value)} />
-              </label>
-              <label className="field">
-                Nearby landmark
-                <input value={b.landmark} onChange={(e) => update({ landmark: e.target.value })} />
-              </label>
-              <label className="field">
-                Contact number
-                <input
-                  type="tel"
-                  placeholder="+220 765 4321"
-                  value={b.phone}
-                  onChange={(e) => update({ phone: e.target.value })}
-                />
-              </label>
-              <label className="field full">
-                Additional directions
-                <textarea
-                  value={b.directions}
-                  onChange={(e) => update({ directions: e.target.value })}
-                />
-              </label>
+            <div className="stack">
+              <LocationPickerMap
+                value={b.coords}
+                onChange={(coords) => {
+                  if (coords) {
+                    update({ coords });
+                  } else {
+                    setB(({ coords: _removed, ...rest }) => rest);
+                    setError("");
+                  }
+                }}
+              />
+              <div className="form-grid">
+                <label className="field">
+                  Region
+                  <Pick
+                    label="Booking region"
+                    value={b.location}
+                    options={regions}
+                    onChange={(location) => update({ location })}
+                  />
+                </label>
+                <label className="field">
+                  Area
+                  <input
+                    value={b.area}
+                    onChange={(e) => update({ area: e.target.value })}
+                    placeholder="Serekunda"
+                  />
+                </label>
+                <label className="field">
+                  Neighbourhood
+                  <input value={neighbourhood} onChange={(e) => setNeighbourhood(e.target.value)} />
+                </label>
+                <label className="field">
+                  Nearby landmark
+                  <input
+                    value={b.landmark}
+                    onChange={(e) => update({ landmark: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  Contact number
+                  <input
+                    type="tel"
+                    placeholder="+220 765 4321"
+                    value={b.phone}
+                    onChange={(e) => update({ phone: e.target.value })}
+                  />
+                </label>
+                <label className="field full">
+                  Additional directions
+                  <textarea
+                    value={b.directions}
+                    onChange={(e) => update({ directions: e.target.value })}
+                  />
+                </label>
+              </div>
             </div>
           )}
           {step === 4 && (
@@ -390,11 +433,23 @@ export function BookMechanicPage() {
                 <dt>Location</dt>
                 <dd>
                   {b.location}, {b.area}, {neighbourhood}
+                  {b.coords && (
+                    <>
+                      <br />
+                      <span>GPS pin: {formatCoords(b.coords)}</span>
+                    </>
+                  )}
                   <br />
                   {b.landmark}
                   <br />
                   {b.directions}
                 </dd>
+                {b.voiceTranscript && (
+                  <>
+                    <dt>Voice note</dt>
+                    <dd>Transcribed from recording</dd>
+                  </>
+                )}
                 <dt>Contact</dt>
                 <dd>{b.phone}</dd>
                 <dt>Preferred time</dt>
@@ -438,6 +493,7 @@ export function BookMechanicPage() {
 }
 export function BookingsPage({ mechanic = false }: { mechanic?: boolean }) {
   const { state, setState } = useDemo();
+  const [openMapId, setOpenMapId] = useState<string | null>(null);
   const id = activeUserId(state);
   const bookings = state.bookings.filter((b) =>
     mechanic ? b.mechanicId === id || canAcceptBooking(state, b) : b.customerId === id,
@@ -488,8 +544,16 @@ export function BookingsPage({ mechanic = false }: { mechanic?: boolean }) {
               <div className="booking-meta">
                 <span>
                   <MapPin size={16} />
-                  {b.location}, {b.area} · {b.landmark}
+                  {b.location}, {b.area}
+                  {b.landmark ? ` · ${b.landmark}` : ""}
+                  {b.coords ? ` · ${formatCoords(b.coords)}` : ""}
                 </span>
+                {b.voiceTranscript && (
+                  <span>
+                    <Mic size={16} />
+                    Includes voice note transcript
+                  </span>
+                )}
                 <span>
                   <Clock size={16} />
                   {b.timing} {b.date} {b.time}
@@ -502,6 +566,19 @@ export function BookingsPage({ mechanic = false }: { mechanic?: boolean }) {
               <p className="muted text-sm">
                 {b.directions} {b.instructions}
               </p>
+              {openMapId === b.id && (
+                <div className="mt-4">
+                  <LiveNavigationMap
+                    destinationCoords={b.coords}
+                    destinationAddress={[b.landmark, b.area, b.location, "The Gambia"]
+                      .filter(Boolean)
+                      .join(", ")}
+                    destinationLabel="Vehicle location"
+                    mode={mechanic ? "mechanic" : "customer"}
+                    allowTracking={mechanic}
+                  />
+                </div>
+              )}
               {b.image && (
                 <div className="photo-grid">
                   <MarketplaceImage src={b.image} alt="Vehicle problem" />
@@ -558,6 +635,18 @@ export function BookingsPage({ mechanic = false }: { mechanic?: boolean }) {
                     Cancel booking
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => setOpenMapId((prev) => (prev === b.id ? null : b.id))}
+                >
+                  <Navigation size={14} aria-hidden="true" />
+                  {openMapId === b.id
+                    ? "Hide map"
+                    : mechanic
+                      ? "Navigate on live map"
+                      : "View pinned location"}
+                </button>
                 <button
                   className="btn ghost"
                   onClick={() => toast.info("Simulated contact only. No call or message was sent.")}

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { type DemoState } from "./data";
+import { initialProducts, type DemoState } from "./data";
 import { demoInitialState, migrateState, reconcile } from "./operations";
 const Context = createContext<{
   state: DemoState;
@@ -60,6 +60,22 @@ export function DemoProvider({ children }: { children: ReactNode }) {
             } catch {
               /* Preserve the current defaults for invalid legacy data. */
             }
+          }
+          const missingCatalog = initialProducts.filter(
+            (seed) => !migrated.products.some((existing) => existing.id === seed.id),
+          );
+          if (missingCatalog.length) {
+            migrated.products = [
+              ...migrated.products,
+              ...missingCatalog.map((p) => ({
+                ...p,
+                dealerId:
+                  p.sellerId ??
+                  p.dealerId ??
+                  migrated.dealers.find((d) => d.name === p.seller)?.id ??
+                  "dealer-1",
+              })),
+            ];
           }
           updateState(migrated);
         }

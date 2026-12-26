@@ -35,7 +35,14 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { incompleteCompatibility, vehicleModels } from "./vehicle-search";
+import {
+  incompleteCompatibility,
+  vehicleModels,
+  engineOptions,
+  chassisError,
+  normalizeChassis,
+} from "./vehicle-search";
+import { decodeVin, sampleVins } from "./vin-decoder";
 import { useDemo } from "./store";
 import { dealerRating } from "./dealers";
 import { MarketplaceImage } from "./media";
@@ -252,63 +259,151 @@ export function Quantity({
 }
 export function VehicleDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { state, setState } = useDemo();
+  const [vin, setVin] = useState(state.vehicle?.vin ?? "");
   const [make, setMake] = useState(state.vehicle?.make ?? "Toyota");
   const [model, setModel] = useState(state.vehicle?.model ?? "Hilux");
   const [year, setYear] = useState(String(state.vehicle?.year ?? 2020));
   const [engine, setEngine] = useState(state.vehicle?.engine ?? "2.8L Diesel");
+  const [decoding, setDecoding] = useState(false);
+  const [decodeNote, setDecodeNote] = useState("");
+  const [decodeSource, setDecodeSource] = useState(state.vehicle?.detailsSource ?? "");
   const models = vehicleModels;
+
+  async function runDecode(input: string) {
+    const cleaned = normalizeChassis(input);
+    setVin(cleaned);
+    setDecodeNote("");
+    const err = chassisError(cleaned);
+    if (!cleaned || err) return;
+    if (cleaned.length < 10) return;
+    setDecoding(true);
+    try {
+      const result = await decodeVin(cleaned);
+      if (result) {
+        if (result.make) setMake(result.make);
+        if (result.model) setModel(result.model);
+        if (result.year) setYear(String(result.year));
+        if (result.engine) setEngine(result.engine);
+        setDecodeSource(result.source);
+        const parts = [result.make, result.model, result.year || "", result.engine]
+          .filter(Boolean)
+          .join(" · ");
+        setDecodeNote(`${result.source}: ${parts || "Decoded manufacturer details."}`);
+      } else {
+        setDecodeNote("No automatic match found. Please select your vehicle details below.");
+      }
+    } catch {
+      setDecodeNote("Could not reach the VIN registry. Please complete vehicle details below.");
+    } finally {
+      setDecoding(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Find parts that fit your vehicle</DialogTitle>
           <DialogDescription>
-            Choose your vehicle specification to see matching spare parts.
+            Enter a VIN / chassis number to decode automatically, or choose your vehicle below.
           </DialogDescription>
         </DialogHeader>
-        <div className="form-grid">
+        <div className="stack">
           <label className="field">
-            Make
-            <Pick
-              label="Vehicle make"
-              value={make}
-              options={Object.keys(models)}
-              onChange={(v) => {
-                setMake(v);
-                setModel(models[v]?.[0] ?? "");
-              }}
-            />
+            VIN / Chassis Number (optional)
+            <div className="flex gap-2">
+              <input
+                placeholder="e.g. WDDGF4HB5DR278412"
+                value={vin}
+                onChange={(e) => {
+                  const val = normalizeChassis(e.target.value);
+                  setVin(val);
+                  if (val.length === 17) void runDecode(val);
+                }}
+              />
+              <button
+                type="button"
+                className="btn secondary whitespace-nowrap shrink-0"
+                disabled={decoding || !vin || !!chassisError(vin)}
+                onClick={() => void runDecode(vin)}
+              >
+                {decoding ? "Decoding…" : "Decode"}
+              </button>
+            </div>
           </label>
-          <label className="field">
-            Model
-            <Pick
-              label="Vehicle model"
-              value={model}
-              options={models[make] ?? []}
-              onChange={setModel}
-            />
-          </label>
-          <label className="field">
-            Year
-            <Pick
-              label="Vehicle year"
-              value={year}
-              options={Array.from({ length: 15 }, (_, i) => String(2026 - i))}
-              onChange={setYear}
-            />
-          </label>
-          <label className="field">
-            Engine
-            <Pick
-              label="Vehicle engine"
-              value={engine}
-              options={["2.8L Diesel", "2.5L Diesel", "2.0L Petrol", "1.8L Petrol"]}
-              onChange={setEngine}
-            />
-          </label>
+          {decodeNote && (
+            <p className="vin-help" role="status">
+              {decodeNote}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {sampleVins.map((s) => (
+              <button
+                key={s.vin}
+                type="button"
+                className="chip"
+                onClick={() => void runDecode(s.vin)}
+              >
+                Try {s.label}
+              </button>
+            ))}
+          </div>
+          <div className="form-grid">
+            <label className="field">
+              Make
+              <Pick
+                label="Vehicle make"
+                value={models[make] ? make : ""}
+                options={Object.keys(models)}
+                onChange={(v) => {
+                  setMake(v);
+                  setModel(models[v]?.[0] ?? "");
+                  setDecodeSource("Manually entered");
+                }}
+              />
+            </label>
+            <label className="field">
+              Model
+              <input
+                list="dialog-vehicle-models"
+                placeholder="Select or type model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <datalist id="dialog-vehicle-models">
+                {(models[make] ?? []).map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </label>
+            <label className="field">
+              Year
+              <Pick
+                label="Vehicle year"
+                value={year}
+                options={Array.from({ length: 48 }, (_, i) => String(2027 - i))}
+                onChange={setYear}
+              />
+            </label>
+            <label className="field">
+              Engine
+              <input
+                list="dialog-vehicle-engines"
+                placeholder="e.g. 2.0L Turbo Petrol"
+                value={engine}
+                onChange={(e) => setEngine(e.target.value)}
+              />
+              <datalist id="dialog-vehicle-engines">
+                {engineOptions.map((eng) => (
+                  <option key={eng} value={eng} />
+                ))}
+              </datalist>
+            </label>
+          </div>
         </div>
         <button
           className="btn"
+          disabled={!make || !year}
           onClick={() => {
             const vehicle: Vehicle = {
               id: `vehicle-${activeUserId(state)}-${make}-${model}-${year}`,
@@ -317,6 +412,8 @@ export function VehicleDialog({ open, onClose }: { open: boolean; onClose: () =>
               model,
               year: Number(year),
               engine,
+              ...(vin ? { vin } : {}),
+              ...(decodeSource ? { detailsSource: decodeSource } : {}),
             };
             setState((s) => ({
               ...s,

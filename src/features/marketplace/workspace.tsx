@@ -1,5 +1,6 @@
 import { IndividualModeration, MyListingsPage, readPhotos } from "./listing-ui";
 import { BookingsPage } from "./booking-ui";
+import { LiveNavigationMap } from "./maps";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import {
@@ -1051,6 +1052,7 @@ function OperationalOrders({ role }: { role: string }) {
 }
 function Delivery({ history, mode = "assigned" }: { history: boolean; mode?: string }) {
   const { state, setState } = useDemo();
+  const [openMapId, setOpenMapId] = useState<string | null>(null);
   const terminal = ["Delivery completed", "Failed", "Cancelled"];
   const assignments = state.deliveries.filter(
     (d) =>
@@ -1112,21 +1114,30 @@ function Delivery({ history, mode = "assigned" }: { history: boolean; mode?: str
                   <p className="muted text-xs mt-2">{o.phone} · sample contact</p>
                 </div>
                 <p className="muted text-xs">
-                  No GPS or real mapping. Assignment {d.id} · {d.personnelId}
+                  Assignment {d.id} · {d.personnelId}
                 </p>
                 {!history && (
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      setState((s) => advanceDelivery(s, d.id));
-                      toast.success(`Delivery status: ${nextDelivery(d.status)}`);
-                    }}
-                  >
-                    {d.status === "Assigned"
-                      ? "Accept delivery"
-                      : `Mark as ${nextDelivery(d.status)}`}{" "}
-                    <ArrowRight size={14} />
-                  </button>
+                  <div className="action-group">
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => setOpenMapId((prev) => (prev === d.id ? null : d.id))}
+                    >
+                      {openMapId === d.id ? "Hide live map" : "Live delivery map"}
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        setState((s) => advanceDelivery(s, d.id));
+                        toast.success(`Delivery status: ${nextDelivery(d.status)}`);
+                      }}
+                    >
+                      {d.status === "Assigned"
+                        ? "Accept delivery"
+                        : `Mark as ${nextDelivery(d.status)}`}{" "}
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="panel">
@@ -1143,6 +1154,22 @@ function Delivery({ history, mode = "assigned" }: { history: boolean; mode?: str
                   ))}
                 </div>
               </div>
+              {openMapId === d.id && (
+                <div className="panel" style={{ gridColumn: "1 / -1" }}>
+                  <h3 className="mb-3">Live route navigation</h3>
+                  <LiveNavigationMap
+                    destinationCoords={o.dropoffCoords}
+                    destinationAddress={`${o.address}, The Gambia`}
+                    destinationLabel="Drop-off"
+                    pickupAddress={
+                      dealer?.location ?? o.items[0]?.product.location ?? "Serrekunda, The Gambia"
+                    }
+                    pickupLabel="Pickup dealer"
+                    mode="delivery"
+                    allowTracking={!history}
+                  />
+                </div>
+              )}
             </div>
           );
         })}

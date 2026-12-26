@@ -33,19 +33,21 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import mechanicAsset from "@/assets/depaneh-generated-mechanic.webp.asset.json";
 import {
   filterParts,
   chassisError,
   normalizeChassis,
   demoVehicles,
   vehicleModels,
+  engineOptions,
 } from "./vehicle-search";
+import { decodeVin, sampleVins, type DecodedVinResult } from "./vin-decoder";
 import { regions } from "./listing-ui";
-import engineAsset from "@/assets/depaneh-generated-engine.webp.asset.json";
 import { useDemo } from "./store";
 import { showcaseDealers, isSampleDealer, dealerRating } from "./dealers";
-import { MarketplaceImage, isIllustrativeImage } from "./media";
+import { MarketplaceImage, isIllustrativeImage, partImages } from "./media";
+import { LocationPickerMap, formatCoords } from "./maps";
+import type { GeoPoint } from "./data";
 import {
   checkout,
   selectOffer,
@@ -90,7 +92,7 @@ function SearchBar() {
       <input
         aria-label="Search spare parts"
         enterKeyHint="search"
-        placeholder="Part name or part number"
+        placeholder="Part name, OEM, make or model"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onFocus={() => setFocused(true)}
@@ -104,14 +106,19 @@ function SearchBar() {
           {state.products
             .filter((p) => publicProduct(state, p))
             .filter((p) =>
-              `${p.name} ${p.part} ${p.oem} ${p.make} ${p.model}`
+              `${p.name} ${p.part} ${p.oem} ${p.make} ${p.model} ${p.category}`
                 .toLowerCase()
                 .includes(q.toLowerCase()),
             )
-            .slice(0, 4)
+            .slice(0, 5)
             .map((p) => (
               <Link key={p.id} to="/product/$id" params={{ id: p.id }} className="row py-3">
-                <span>{p.name}</span>
+                <span>
+                  {p.name}
+                  <small className="muted block text-xs">
+                    {p.make} {p.model} · {p.category}
+                  </small>
+                </span>
                 <span className="price">{money(p.price)}</span>
               </Link>
             ))}
@@ -143,28 +150,37 @@ function Chips({ value, onChange }: { value: string; onChange: (c: string) => vo
   );
 }
 function FeaturedCard() {
-  const { state } = useDemo();
   const [index, setIndex] = useState(0);
-  const image = (category: string) =>
-    state.products.find((p) => p.category === category && publicProduct(state, p))?.image ?? "";
   const slides = [
     {
       category: "Engine Parts",
       title: "Engine",
-      text: "Turbos and engine parts from local dealers.",
-      image: engineAsset.url,
+      text: "Turbos, intake and engine parts for every major make.",
+      image: partImages.engine,
     },
     {
       category: "Braking System",
       title: "Brakes",
-      text: "Discs and pads to stop with confidence.",
-      image: image("Braking System"),
+      text: "Ventilated discs and ceramic pads to stop with confidence.",
+      image: partImages.brakes,
     },
     {
       category: "Suspension",
       title: "Suspension",
-      text: "Shock absorbers for rough roads.",
-      image: image("Suspension"),
+      text: "Air struts, coilovers and shocks for every road surface.",
+      image: partImages.suspension,
+    },
+    {
+      category: "Electrical",
+      title: "Electrical",
+      text: "Alternators, coils and lighting modules ready to install.",
+      image: partImages.alternator,
+    },
+    {
+      category: "Cooling System",
+      title: "Cooling",
+      text: "Aluminum radiators, water pumps and filter service kits.",
+      image: partImages.cooling,
     },
   ];
   const slide = slides[index]!;
@@ -236,24 +252,20 @@ export function HomePage() {
       <div className="sheet">
         <section className="section dealer-showcase">
           <div className="section-head">
-            <h2>Verified Spare-Parts Dealers</h2>
+            <h2>Spare-Parts Dealers</h2>
             <Link to="/sellers" className="text-link">
               View All Dealers
             </Link>
           </div>
-          <p className="section-description">
-            Explore sample spare-parts stores across The Gambia in this demonstration.
-          </p>
-          <p className="demo-caption">
-            Demonstration profiles are labelled. Demo verification and contacts are not genuine
-            business information.
-          </p>
+          {showcaseDealers(state).slice(0, 6).some(isSampleDealer) && (
+            <p className="demo-caption">Demo dealer profiles — not yet verified.</p>
+          )}
           <SellerCards limit={6} />
         </section>
         <section className="service-promo">
           <MarketplaceImage
-            src={mechanicAsset.url}
-            alt="Mechanic assistance illustration"
+            src={partImages.mechanic}
+            alt="Mechanic inspecting a vehicle engine bay in a modern workshop"
             loading="lazy"
             className="mechanic-visual"
           />
@@ -277,7 +289,7 @@ export function HomePage() {
         </div>
         {products.length ? (
           <div className="product-grid">
-            {products.slice(0, 10).map((p) => (
+            {products.slice(0, 12).map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
@@ -353,6 +365,9 @@ export function SearchPage() {
   const search = useSearch({ from: "/search" });
   const nav = useNavigate({ from: "/search" });
   const [v, setV] = useState(false);
+  const [decoding, setDecoding] = useState(false);
+  const [decoded, setDecoded] = useState<DecodedVinResult | null>(null);
+  const [decodeError, setDecodeError] = useState("");
   const items = filterParts(state, search);
   const savedView = search.saved === "yes";
   const vin = normalizeChassis(search.vin ?? "");
@@ -360,6 +375,48 @@ export function SearchPage() {
   const known = !error ? demoVehicles[vin] : undefined;
   const update = (key: string, value: string) =>
     nav({ to: ".", search: (prev) => ({ ...prev, [key]: value }) });
+
+  async function handleDecodeVin(rawInput: string) {
+    const cleaned = normalizeChassis(rawInput);
+    const validationErr = chassisError(cleaned);
+    setDecodeError("");
+    if (!cleaned || validationErr) {
+      setDecoded(null);
+      return;
+    }
+    if (cleaned.length < 10) {
+      setDecoded(null);
+      return;
+    }
+    setDecoding(true);
+    try {
+      const result = await decodeVin(cleaned);
+      setDecoded(result);
+      if (result) {
+        nav({
+          to: ".",
+          search: (prev) => ({
+            ...prev,
+            vin: cleaned,
+            ...(result.make ? { make: result.make } : {}),
+            ...(result.model ? { model: result.model } : {}),
+            ...(result.year ? { year: String(result.year) } : {}),
+            ...(result.engine ? { engine: result.engine } : {}),
+          }),
+        });
+        toast.success(
+          `Decoded ${[result.make, result.model, result.year || ""].filter(Boolean).join(" ")}`,
+        );
+      } else {
+        setDecodeError("No automatic VIN match found. Enter the vehicle details manually below.");
+      }
+    } catch {
+      setDecodeError("Could not reach the VIN registry. Enter the vehicle details manually below.");
+    } finally {
+      setDecoding(false);
+    }
+  }
+
   return (
     <>
       <Heading
@@ -416,36 +473,113 @@ export function SearchPage() {
       <section className="vehicle-filter-panel" aria-label="Vehicle compatibility filters">
         <div className="section-head">
           <h2>Find the right fit</h2>
-          <span className="badge">Vehicle search</span>
+          <span className="muted text-xs">Automatic VIN Decoder</span>
         </div>
         <label className="field vin-field">
           Vehicle VIN / Chassis Number
-          <input
-            placeholder="Enter your vehicle VIN or chassis number."
-            value={search.vin ?? ""}
-            aria-invalid={!!error}
-            aria-describedby="vin-help"
-            onChange={(e) => update("vin", normalizeChassis(e.target.value))}
-          />
+          <div className="flex flex-wrap gap-2">
+            <input
+              className="flex-1 min-w-[220px]"
+              placeholder="Enter 17-character VIN or chassis number"
+              value={search.vin ?? ""}
+              aria-invalid={!!error}
+              aria-describedby="vin-help"
+              onChange={(e) => {
+                const nextVin = normalizeChassis(e.target.value);
+                update("vin", nextVin);
+                if (!nextVin) {
+                  setDecoded(null);
+                  setDecodeError("");
+                } else if (nextVin.length === 17 && !chassisError(nextVin)) {
+                  void handleDecodeVin(nextVin);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn whitespace-nowrap shrink-0"
+              disabled={decoding || !vin || !!error}
+              onClick={() => void handleDecodeVin(vin)}
+            >
+              {decoding ? "Decoding…" : "Decode VIN"}
+            </button>
+          </div>
         </label>
         <p
           id="vin-help"
-          role={error ? "alert" : "status"}
-          className={error ? "vin-error" : "vin-help"}
+          role={error || decodeError ? "alert" : "status"}
+          className={error || decodeError ? "vin-error" : "vin-help"}
         >
           {error ||
-            (known
-              ? `Local demonstration match: ${known.make} ${known.model} · ${known.year} · ${known.engine}. Not externally decoded.`
-              : vin
-                ? "No local match. Complete the vehicle details below manually; this app does not decode unknown VINs."
-                : "Optional. Short chassis/frame numbers are welcome. Try fictional demo VIN JT123456789012345.")}
+            decodeError ||
+            (decoding
+              ? "Looking up vehicle make, year, model and engine…"
+              : decoded && decoded.vin === vin
+                ? `${decoded.source}: ${[decoded.make, decoded.model, decoded.year || "", decoded.engine, decoded.driveType, decoded.bodyClass].filter(Boolean).join(" · ")}`
+                : known
+                  ? `Local demonstration match: ${known.make} ${known.model} · ${known.year} · ${known.engine}.`
+                  : vin
+                    ? "Click Decode VIN to automatically fill vehicle make, year, model and engine."
+                    : "Enter any 17-character VIN to auto-fill make, year, model and engine, or try a sample below.")}
         </p>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {sampleVins.map((sample) => (
+            <button
+              key={sample.vin}
+              type="button"
+              className="chip"
+              onClick={() => void handleDecodeVin(sample.vin)}
+            >
+              {sample.label}: {sample.vin}
+            </button>
+          ))}
+        </div>
+        {decoded && decoded.vin === vin && (
+          <div className="panel mb-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="stack gap-1">
+              <strong>
+                {[decoded.year || "", decoded.make, decoded.model].filter(Boolean).join(" ")}
+              </strong>
+              <span className="muted text-xs">
+                {[
+                  decoded.engine ? `Engine: ${decoded.engine}` : "",
+                  decoded.driveType ? `Drive: ${decoded.driveType}` : "",
+                  decoded.plantCountry ? `Built in ${decoded.plantCountry}` : "",
+                  decoded.source,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => {
+                setDecoded(null);
+                setDecodeError("");
+                nav({
+                  to: ".",
+                  search: (prev) => ({
+                    ...prev,
+                    vin: "",
+                    make: "",
+                    model: "",
+                    year: "",
+                    engine: "",
+                  }),
+                });
+              }}
+            >
+              Clear decoded VIN
+            </button>
+          </div>
+        )}
         <div className="vehicle-filter-grid">
           <label className="field">
             Vehicle make
             <input
               list="vehicle-makes"
-              placeholder="Search vehicle make"
+              placeholder="e.g. Mercedes-Benz, BMW, Audi"
               value={search.make ?? ""}
               onChange={(e) => update("make", e.target.value)}
             />
@@ -471,39 +605,56 @@ export function SearchPage() {
           <label className="field">
             Vehicle model (optional)
             <input
-              placeholder="e.g. Hilux"
+              list="vehicle-models-list"
+              placeholder="e.g. C-Class, 3 Series, A4, Hilux"
               value={search.model ?? ""}
               onChange={(e) => update("model", e.target.value)}
             />
           </label>
+          <datalist id="vehicle-models-list">
+            {(search.make && vehicleModels[search.make]
+              ? vehicleModels[search.make]!
+              : Object.values(vehicleModels).flat()
+            ).map((modelName) => (
+              <option key={modelName} value={modelName} />
+            ))}
+          </datalist>
           <label className="field">
             Engine (optional)
             <input
-              placeholder="e.g. 2.8L Diesel"
+              list="vehicle-engines-list"
+              placeholder="e.g. 2.0L Turbo Petrol"
               value={search.engine ?? ""}
               onChange={(e) => update("engine", e.target.value)}
             />
           </label>
+          <datalist id="vehicle-engines-list">
+            {engineOptions.map((eng) => (
+              <option key={eng} value={eng} />
+            ))}
+          </datalist>
         </div>
         {(search.make || search.year || search.model || search.engine) && (
           <p className="vin-help">
-            Vehicle details entered manually. Confirm the part number and compatibility with the
-            seller.
+            Always confirm the OEM part number and engine code with the seller before purchasing.
           </p>
         )}
         <button
           className="btn secondary"
           disabled={!!error || !(known || (search.make && search.year))}
           onClick={() => {
+            const activeDecoded = decoded && decoded.vin === vin ? decoded : undefined;
             const profile = {
               ...(known ?? {
-                make: search.make ?? "",
-                model: search.model ?? "",
-                year: Number(search.year),
-                engine: search.engine ?? "",
+                make: search.make ?? activeDecoded?.make ?? "",
+                model: search.model ?? activeDecoded?.model ?? "",
+                year: Number(search.year || activeDecoded?.year),
+                engine: search.engine ?? activeDecoded?.engine ?? "",
               }),
               vin,
-              detailsSource: known ? "Local demo match" : "Manually entered",
+              detailsSource: known
+                ? "Local demo match"
+                : (activeDecoded?.source ?? "Manually entered"),
             };
             setState((s) => ({ ...s, vehicle: profile }));
             toast.success("Vehicle search profile saved in this browser");
@@ -687,8 +838,6 @@ export function ProductPage() {
               ))}
             </div>
           )}
-          <h2>Description</h2>
-          <p className="muted">{p.description}</p>
           <h2>Fits these vehicles</h2>
           <div className="action-group">
             {p.make && p.model && p.from && p.to ? (
@@ -913,6 +1062,7 @@ export function CheckoutPage() {
   const { state, setState } = useDemo();
   const nav = useNavigate();
   const [method, setMethod] = useState("Pickup");
+  const [dropoffCoords, setDropoffCoords] = useState<GeoPoint | undefined>(undefined);
   const total = cartTotal(state.products, state.cart);
   const fee = method === "Delivery" ? 250 : 0;
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -925,11 +1075,27 @@ export function CheckoutPage() {
       toast.error("Add a part to your cart first");
       return;
     }
+    const typedAddress = String(f.get("address") ?? "").trim();
+    if (method === "Delivery" && !dropoffCoords && !typedAddress) {
+      toast.error("Pin your delivery location on the map or enter a landmark.");
+      return;
+    }
+    const address =
+      method === "Delivery"
+        ? typedAddress
+          ? dropoffCoords
+            ? `${typedAddress} (${formatCoords(dropoffCoords)})`
+            : typedAddress
+          : dropoffCoords
+            ? `Pinned location (${formatCoords(dropoffCoords)})`
+            : ""
+        : "Collect from seller store";
     const next = checkout(state, {
       name: String(f.get("name")),
       phone: String(f.get("phone")),
-      address: method === "Delivery" ? String(f.get("address")) : "Collect from seller store",
+      address,
       fulfilment: method,
+      ...(method === "Delivery" && dropoffCoords ? { dropoffCoords } : {}),
     });
     if (next === state) {
       toast.error(
@@ -984,14 +1150,16 @@ export function CheckoutPage() {
               ))}
             </div>
             {method === "Delivery" ? (
-              <label className="field">
-                Delivery address
-                <textarea
-                  name="address"
-                  required
-                  placeholder="Street, area and nearby landmark in The Gambia"
-                />
-              </label>
+              <div className="stack">
+                <div>
+                  <h3 className="text-sm font-semibold mb-2">Pin your delivery location</h3>
+                  <LocationPickerMap value={dropoffCoords} onChange={setDropoffCoords} />
+                </div>
+                <label className="field">
+                  Landmark or delivery note (optional)
+                  <input name="address" placeholder="e.g. Gate colour, shop name or directions" />
+                </label>
+              </div>
             ) : (
               <p className="muted text-sm">
                 Collect from each seller’s store. Pickup locations are shown with your order.
@@ -1171,48 +1339,88 @@ export function OrdersPage() {
     </>
   );
 }
+function DealerAvatar({
+  name,
+  initials,
+  logo,
+}: {
+  name: string;
+  initials: string;
+  logo?: string | undefined;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (logo && !failed) {
+    return (
+      <span className="dealer-logo-frame">
+        <img
+          src={logo}
+          alt={`${name} logo`}
+          className="dealer-logo-img"
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className="seller-avatar" aria-hidden="true">
+      {initials}
+    </span>
+  );
+}
 function SellerCards({ limit }: { limit?: number }) {
   const { state } = useDemo();
   return (
     <div className="seller-grid">
       {showcaseDealers(state)
         .slice(0, limit)
-        .map((s) => (
-          <Link className="seller-card" key={s.name} to="/seller/$name" params={{ name: s.name }}>
-            <span className="seller-avatar">{s.initials}</span>
-            <div>
-              <h3>
-                {s.name} <ShieldCheck size={15} className="inline text-primary" />
-              </h3>
-              <span className="dealer-verification">
-                {isSampleDealer(s) ? "Sample profile · Demo verified" : "Verified dealer"}
-              </span>
-              <p>{s.location}</p>
-              <span className="seller-rating">
-                {dealerRating(s) ? `★ ${dealerRating(s)} · ` : ""}
-                {
-                  state.products.filter(
-                    (p) => p.seller === s.name && p.stock > 0 && publicProduct(state, p),
-                  ).length
-                }{" "}
-                active listings
-              </span>
-              <span className="store-action">
-                View Store <ArrowRight size={14} />
-              </span>
-            </div>
-          </Link>
-        ))}
+        .map((s) => {
+          const isVerified = s.verified && !isSampleDealer(s);
+          const count = state.products.filter(
+            (p) => p.seller === s.name && p.stock > 0 && publicProduct(state, p),
+          ).length;
+          return (
+            <Link className="seller-card" key={s.id} to="/seller/$name" params={{ name: s.name }}>
+              <div className="seller-card-top">
+                <DealerAvatar name={s.name} initials={s.initials} logo={s.logo} />
+                <h3 className="seller-card-name">
+                  <span>{s.name}</span>
+                  {isVerified && (
+                    <ShieldCheck
+                      size={16}
+                      className="seller-verified-icon"
+                      aria-label="Verified dealer"
+                    />
+                  )}
+                </h3>
+              </div>
+              <div className="seller-card-location">
+                <MapPin size={14} aria-hidden="true" />
+                <span>{s.location}</span>
+              </div>
+              <div className="seller-card-footer">
+                <span className="seller-rating">
+                  {count} {count === 1 ? "part" : "parts"} available
+                </span>
+                <span className="store-action">
+                  View Store <ArrowRight size={14} aria-hidden="true" />
+                </span>
+              </div>
+            </Link>
+          );
+        })}
     </div>
   );
 }
 export function SellersPage() {
+  const { state } = useDemo();
   return (
     <>
-      <Heading title="Dealers" description="Verified spare-parts dealers in The Gambia." />
-      <p className="demo-caption">
-        Sample profiles show demo verification only, not genuine business verification.
-      </p>
+      <Heading title="Dealers" description="Spare-parts dealers in The Gambia." />
+      {showcaseDealers(state).some(isSampleDealer) && (
+        <p className="demo-caption">Demo dealer profiles — not yet verified.</p>
+      )}
       <SellerCards />
     </>
   );
@@ -1570,16 +1778,7 @@ export function RequestForm({ onDone }: { onDone: () => void }) {
   const [photos, setPhotos] = useState<{ name: string; url: string }[]>([]);
   const [voice, setVoice] = useState("");
   const [draft, setDraft] = useState(false);
-  const models: Record<string, string[]> = {
-    Toyota: ["Hilux", "Corolla"],
-    "Mercedes-Benz": ["C-Class"],
-    Honda: ["Civic"],
-    Nissan: ["Navara"],
-    BMW: ["3 Series"],
-    Hyundai: ["Tucson"],
-    Ford: ["Ranger"],
-    Mitsubishi: ["L200"],
-  };
+  const models = vehicleModels;
   const [model, setModel] = useState("Hilux");
   return (
     <form

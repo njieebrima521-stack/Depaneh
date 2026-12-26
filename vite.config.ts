@@ -14,6 +14,18 @@ export default defineConfig({
     preset: "node-server",
   },
   vite: {
+    optimizeDeps: {
+      include: [
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-select",
+        "@tanstack/react-query",
+        "@vis.gl/react-google-maps",
+        "clsx",
+        "lucide-react",
+        "sonner",
+        "tailwind-merge",
+      ],
+    },
     server: {
       host: "0.0.0.0",
       port: 3000,

@@ -4,6 +4,7 @@ import {
   initialDealers,
   nextDelivery,
   type DemoState,
+  type GeoPoint,
   type Order,
   type Product,
   type Offer,
@@ -194,7 +195,13 @@ export function migrateState(raw: Partial<DemoState>): DemoState {
 export const demoInitialState = migrateState(initialState);
 export function checkout(
   s: DemoState,
-  details: { name: string; phone: string; address: string; fulfilment: string },
+  details: {
+    name: string;
+    phone: string;
+    address: string;
+    fulfilment: string;
+    dropoffCoords?: GeoPoint | undefined;
+  },
 ): DemoState {
   if (!canOperate(s)) return s;
   const selected = s.products.filter((p) => (s.cart[p.id] ?? 0) > 0);
@@ -212,6 +219,7 @@ export function checkout(
     groups.set(id, [...(groups.get(id) ?? []), { product: p, qty: s.cart[p.id] ?? 1 }]);
   }
   const batch = crypto.randomUUID().slice(0, 8);
+  const { dropoffCoords, ...restDetails } = details;
   const orders = [...groups.entries()].map(([dealerId, items], i): Order => {
     const subtotal = items.reduce((n, item) => n + item.qty * item.product.price, 0);
     const deliveryFee = details.fulfilment === "Delivery" && i === 0 ? 250 : 0;
@@ -224,7 +232,8 @@ export function checkout(
       deliveryFee,
       total: subtotal + deliveryFee,
       status: "Pending",
-      ...details,
+      ...restDetails,
+      ...(dropoffCoords ? { dropoffCoords } : {}),
       date: new Date().toISOString(),
     };
   });

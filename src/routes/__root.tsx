@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DemoProvider } from "../features/marketplace/store";
 import { Shell } from "../features/marketplace/shell";
 import { Toaster } from "sonner";
@@ -130,10 +130,61 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener("gmp-quota-exceeded", onQuotaExceeded);
+
+    const win = window as unknown as { gm_authFailure?: (() => void) | undefined };
+    const prevAuthFailure = win.gm_authFailure;
+    win.gm_authFailure = () => {
+      prevAuthFailure?.();
+      window.dispatchEvent(new CustomEvent("gmp-quota-exceeded"));
+    };
+
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      origError.apply(console, args);
+      const msg = args.map((a) => String(a)).join(" ");
+      if (msg.includes("OverQuotaMapError") || msg.includes("QuotaExceededError")) {
+        window.dispatchEvent(new CustomEvent("gmp-quota-exceeded"));
+      }
+    };
+
+    return () => {
+      window.removeEventListener("gmp-quota-exceeded", onQuotaExceeded);
+      if (prevAuthFailure) {
+        win.gm_authFailure = prevAuthFailure;
+      } else {
+        delete win.gm_authFailure;
+      }
+      console.error = origError;
+    };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+      {mapsQuotaExceeded && (
+        <div
+          className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm"
+          role="alert"
+        >
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{" "}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{" "}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       <DemoProvider>
         <Shell>
           <Outlet />

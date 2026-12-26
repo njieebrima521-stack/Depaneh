@@ -12,24 +12,22 @@ import {
   switchDemoRole,
 } from "./enhancements";
 import { Heading, Pick } from "./ui";
-import { MarketplaceImage } from "./media";
-import engine from "@/assets/depaneh-generated-engine.webp.asset.json";
-import mechanic from "@/assets/depaneh-generated-mechanic.webp.asset.json";
+import { MarketplaceImage, partImages } from "./media";
 const slides = [
   {
     tag: "WELCOME TO DEPANEH",
     title: "Your Vehicle Deserves the Right Parts.",
     description:
       "Discover a smarter way to find and purchase automotive spare parts from trusted dealers and individual sellers.",
-    image: engine.url,
+    image: partImages.engine,
     Icon: Car,
   },
   {
     tag: "THE PERFECT FIT",
     title: "Find Exactly What Your Vehicle Needs.",
     description:
-      "Explore automotive categories, search for compatible components and discover available spare parts.",
-    image: engine.url,
+      "Decode your VIN automatically or browse Mercedes-Benz, BMW, Audi, Toyota and more to match exact compatible parts.",
+    image: partImages.brakes,
     Icon: Wrench,
   },
   {
@@ -37,7 +35,7 @@ const slides = [
     title: "Compare. Choose. Purchase.",
     description:
       "Compare offers, explore individual sellers and connect with trusted spare-parts dealers.",
-    image: mechanic.url,
+    image: partImages.cooling,
     Icon: ShieldCheck,
   },
   {
@@ -45,7 +43,7 @@ const slides = [
     title: "More Than Just Spare Parts.",
     description:
       "Find available mechanics and request professional assistance whenever your vehicle needs attention.",
-    image: mechanic.url,
+    image: partImages.mechanic,
     Icon: Wrench,
   },
 ];
