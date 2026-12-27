@@ -1435,12 +1435,190 @@ export const initialDealers: Dealer[] = [
   status: "Approved",
 }));
 
+export type CommunityChannel = "general" | "diagnostics" | "parts-sourcing" | "euro-vehicles";
+
+export type CommunityMessage = {
+  id: string;
+  channel: CommunityChannel;
+  authorId: string;
+  authorName: string;
+  authorRole: "Mechanic" | "Dealer";
+  authorBusiness?: string | undefined;
+  text: string;
+  createdAt: string;
+  replyToId?: string | undefined;
+  vehicleTag?: string | undefined;
+  partTag?: string | undefined;
+  likes: string[];
+  pinned?: boolean | undefined;
+};
+
+export const communityChannels: {
+  id: CommunityChannel;
+  name: string;
+  subtitle: string;
+}[] = [
+  {
+    id: "general",
+    name: "General Workshop",
+    subtitle: "Ideas, daily repairs & community updates",
+  },
+  {
+    id: "diagnostics",
+    name: "Diagnostics & Repairs",
+    subtitle: "Fault codes, symptoms & troubleshooting",
+  },
+  {
+    id: "parts-sourcing",
+    name: "Parts Sourcing",
+    subtitle: "Quick stock checks between mechanics & dealers",
+  },
+  {
+    id: "euro-vehicles",
+    name: "Euro & German Cars",
+    subtitle: "Mercedes-Benz, BMW, Audi tips & parts",
+  },
+];
+
+export const initialCommunityMessages: CommunityMessage[] = [
+  {
+    id: "cm-1",
+    channel: "general",
+    authorId: "mechanic-1",
+    authorName: "Omar Ceesay",
+    authorRole: "Mechanic",
+    text: "Welcome to the workshop group! Feel free to share tricky repairs, ask dealers for quick stock checks, or post useful tips for everyone.",
+    createdAt: "2026-12-25T09:15:00Z",
+    likes: ["user-dealer-1", "mechanic-2", "user-dealer-2"],
+    pinned: true,
+  },
+  {
+    id: "cm-2",
+    channel: "general",
+    authorId: "user-dealer-1",
+    authorName: "Fatou Sowe",
+    authorRole: "Dealer",
+    authorBusiness: "Njie Auto Parts",
+    text: "Great idea Omar. Fresh shipment of Hilux and Corolla suspension kits just landed in Serrekunda — happy to help any workshop needing measurements or OEM cross-checks.",
+    createdAt: "2026-12-25T10:02:00Z",
+    likes: ["mechanic-1", "mechanic-2"],
+  },
+  {
+    id: "cm-3",
+    channel: "general",
+    authorId: "mechanic-2",
+    authorName: "Ebrima Jatta",
+    authorRole: "Mechanic",
+    text: "Finished a full timing chain job on a 2018 Prado this morning. Quick reminder: always check the tensioner oil feed screen while the cover is off — saved this owner a repeat failure.",
+    createdAt: "2026-12-26T08:40:00Z",
+    vehicleTag: "Toyota Land Cruiser Prado 2018",
+    likes: ["mechanic-1", "user-dealer-2"],
+  },
+  {
+    id: "cm-4",
+    channel: "general",
+    authorId: "user-dealer-2",
+    authorName: "Musa Njie",
+    authorRole: "Dealer",
+    authorBusiness: "Banjul Auto Spares",
+    text: "Appreciate tips like that Ebrima. Knowing what fails alongside the main kit helps us advise mechanics to bundle the small gaskets before dispatch.",
+    createdAt: "2026-12-26T09:12:00Z",
+    replyToId: "cm-3",
+    likes: ["mechanic-2"],
+  },
+  {
+    id: "cm-5",
+    channel: "diagnostics",
+    authorId: "mechanic-2",
+    authorName: "Ebrima Jatta",
+    authorRole: "Mechanic",
+    text: "Quick one: getting intermittent P0299 underboost on a 2019 Hilux 2.8D under load. Turbo actuator moves freely by hand. Anyone seen a hairline split on the intercooler lower hose causing this?",
+    createdAt: "2026-12-25T14:20:00Z",
+    vehicleTag: "Toyota Hilux 2019 · 2.8L Diesel",
+    likes: ["mechanic-1"],
+  },
+  {
+    id: "cm-6",
+    channel: "diagnostics",
+    authorId: "mechanic-1",
+    authorName: "Omar Ceesay",
+    authorRole: "Mechanic",
+    text: "Yes, seen it twice last month. Smoke test the cold-side hose right by the clamp — it only opens up above 1.2 bar so a visual check misses it.",
+    createdAt: "2026-12-25T14:48:00Z",
+    replyToId: "cm-5",
+    likes: ["mechanic-2", "user-dealer-1"],
+  },
+  {
+    id: "cm-7",
+    channel: "diagnostics",
+    authorId: "user-dealer-3",
+    authorName: "Awa Sowe",
+    authorRole: "Dealer",
+    authorBusiness: "Sowe Motors",
+    text: "If it turns out to be the boost pressure sensor instead of the hose, we keep genuine Denso units in stock for the 1GD-FTV engine.",
+    createdAt: "2026-12-26T11:05:00Z",
+    partTag: "Denso MAP Sensor · 1GD-FTV",
+    likes: ["mechanic-2"],
+  },
+  {
+    id: "cm-8",
+    channel: "parts-sourcing",
+    authorId: "mechanic-1",
+    authorName: "Omar Ceesay",
+    authorRole: "Mechanic",
+    text: "Does anyone have front Brembo or OEM-spec brake discs & pads ready for same-day pickup for a 2020 Hilux 2.8D?",
+    createdAt: "2026-12-26T10:15:00Z",
+    vehicleTag: "Toyota Hilux 2020",
+    partTag: "OEM 43512-0K060",
+    likes: [],
+  },
+  {
+    id: "cm-9",
+    channel: "parts-sourcing",
+    authorId: "user-dealer-2",
+    authorName: "Musa Njie",
+    authorRole: "Dealer",
+    authorBusiness: "Banjul Auto Spares",
+    text: "We have 24 sets in stock at GMD 4,250. You can grab it through the marketplace listing or send a quick request and I will lock one aside for your rider.",
+    createdAt: "2026-12-26T10:22:00Z",
+    replyToId: "cm-8",
+    partTag: "BR-09241",
+    likes: ["mechanic-1"],
+  },
+  {
+    id: "cm-10",
+    channel: "euro-vehicles",
+    authorId: "user-dealer-1",
+    authorName: "Fatou Sowe",
+    authorRole: "Dealer",
+    authorBusiness: "Njie Auto Parts",
+    text: "Heads up for anyone working on W205 C-Class suspension — we now stock KYB Excel-G shocks and front control arms with matching vin-checkable part numbers.",
+    createdAt: "2026-12-25T16:30:00Z",
+    vehicleTag: "Mercedes-Benz C-Class 2015–2021",
+    partTag: "KY-34902",
+    likes: ["mechanic-1", "mechanic-2"],
+    pinned: true,
+  },
+  {
+    id: "cm-11",
+    channel: "euro-vehicles",
+    authorId: "mechanic-1",
+    authorName: "Omar Ceesay",
+    authorRole: "Mechanic",
+    text: "Good to know! Also sharing a quick BMW F30 tip: before replacing the electric water pump for overheating, double-check the thermostat connector pins for coolant wicking.",
+    createdAt: "2026-12-26T13:10:00Z",
+    vehicleTag: "BMW 3 Series (F30)",
+    likes: ["user-dealer-1"],
+  },
+];
+
 export type DemoState = {
   onboardingComplete: boolean;
   accounts: PrototypeAccount[];
   accountIds: Record<string, string>;
   bookings: MechanicBooking[];
   mechanicAvailability: Record<string, boolean>;
+  communityMessages?: CommunityMessage[] | undefined;
   products: Product[];
   cart: Record<string, number>;
   saved?: string[];
@@ -1482,6 +1660,7 @@ export const initialState: DemoState = {
   accountIds: {},
   bookings: [],
   mechanicAvailability: { "mechanic-1": true, "mechanic-2": true },
+  communityMessages: initialCommunityMessages,
   dealers: initialDealers,
   activeDealerId: "dealer-1",
   deliveries: [

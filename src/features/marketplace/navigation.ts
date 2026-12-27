@@ -16,6 +16,7 @@ import {
   Plus,
   ClipboardList,
   CheckCircle2,
+  MessageCircle,
 } from "lucide-react";
 export const workspaceNavigation: Record<
   string,
@@ -27,6 +28,7 @@ export const workspaceNavigation: Record<
     { section: "vehicles", label: "My vehicles", Icon: Car },
     { section: "listings", label: "My listings", Icon: Package },
     { section: "bookings", label: "Service requests", Icon: Wrench },
+    { section: "community", label: "Community", Icon: MessageCircle },
     { section: "orders", label: "Orders & fulfilment", Icon: ShoppingBag },
     { section: "notifications", label: "Notifications", Icon: Bell },
     { section: "profile", label: "Profile & settings", Icon: Settings },
@@ -40,6 +42,7 @@ export const workspaceNavigation: Record<
     { section: "orders", label: "Orders", Icon: ShoppingBag },
     { section: "fulfilment", label: "Pickup & delivery", Icon: Truck },
     { section: "store", label: "Store profile", Icon: ShieldCheck },
+    { section: "community", label: "Community", Icon: MessageCircle },
     { section: "notifications", label: "Notifications", Icon: Bell },
     { section: "profile", label: "Account settings", Icon: Settings },
   ],

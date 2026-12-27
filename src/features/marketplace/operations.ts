@@ -2,6 +2,7 @@ import {
   initialState,
   initialProducts,
   initialDealers,
+  initialCommunityMessages,
   nextDelivery,
   type DemoState,
   type GeoPoint,
@@ -171,6 +172,9 @@ export function migrateState(raw: Partial<DemoState>): DemoState {
     accountIds: raw.accountIds ?? {},
     bookings: Array.isArray(raw.bookings) ? raw.bookings : [],
     mechanicAvailability: raw.mechanicAvailability ?? initialState.mechanicAvailability,
+    communityMessages: Array.isArray(raw.communityMessages)
+      ? raw.communityMessages
+      : initialCommunityMessages,
     onboardingComplete: raw.onboardingComplete === true,
     products,
     dealers,

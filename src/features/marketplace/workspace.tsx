@@ -1,5 +1,6 @@
 import { IndividualModeration, MyListingsPage, readPhotos } from "./listing-ui";
 import { BookingsPage } from "./booking-ui";
+import { CommunityPage } from "./community";
 import { LiveNavigationMap } from "./maps";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
@@ -123,6 +124,8 @@ export function WorkspacePage() {
             <MyListingsPage />
           ) : section === "bookings" && role === "mechanic" ? (
             <BookingsPage mechanic />
+          ) : section === "community" && (role === "mechanic" || role === "dealer") ? (
+            <CommunityPage role={role} />
           ) : section === "inventory" || section === "add-part" || section === "moderation" ? (
             <>
               {role === "admin" && section === "moderation" && <IndividualModeration />}
@@ -368,6 +371,13 @@ function Dashboard({ role }: { role: string }) {
               >
                 Respond to requests
               </Link>
+              <Link
+                className="btn secondary"
+                to="/workspace/$role/$section"
+                params={{ role, section: "community" }}
+              >
+                Community chat
+              </Link>
             </>
           ) : role === "admin" ? (
             <>
@@ -413,6 +423,13 @@ function Dashboard({ role }: { role: string }) {
               </Link>
               <Link className="btn secondary" to="/vehicles">
                 Manage vehicles
+              </Link>
+              <Link
+                className="btn secondary"
+                to="/workspace/$role/$section"
+                params={{ role, section: "community" }}
+              >
+                Community chat
               </Link>
             </>
           )}
