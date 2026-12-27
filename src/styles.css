@@ -164,6 +164,15 @@
     gap: 10px;
     font-weight: 800;
     font-size: 19px;
+    flex-shrink: 0;
+  }
+  .brand-logo-img {
+    display: block;
+    width: 96px;
+    height: 64px;
+    object-fit: cover;
+    object-position: center;
+    mix-blend-mode: multiply;
   }
   .brand-mark {
     width: 30px;
@@ -2266,9 +2275,13 @@
   .onboarding-art .brand {
     align-self: flex-start;
   }
+  .onboarding-art .brand-logo-img {
+    width: 69px;
+    height: 46px;
+  }
   .onboarding-art > img {
-    width: 165px;
-    height: 165px;
+    width: 145px;
+    height: 145px;
   }
   .onboarding-caption {
     display: none;

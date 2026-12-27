@@ -61,7 +61,11 @@ export function Onboarding() {
       <DialogContent className="onboarding">
         <div className="onboarding-art">
           <span className="brand">
-            <span className="brand-mark">D</span>DEPANEH
+            <img
+              src="/assets/aistudio/DEPANEH_Automotive_Repair_Logo_f5357379.png"
+              alt="DEPANEH"
+              className="brand-logo-img"
+            />
           </span>
           <MarketplaceImage
             src={slide.image}

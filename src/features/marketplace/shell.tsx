@@ -127,7 +127,11 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <div className="wrap topbar">
           <Link to="/" className="brand" aria-label="DEPANEH home">
-            <span className="brand-mark">D</span>DEPANEH
+            <img
+              src="/assets/aistudio/DEPANEH_Automotive_Repair_Logo_f5357379.png"
+              alt="DEPANEH"
+              className="brand-logo-img"
+            />
           </Link>
           <button
             className="icon-btn desktop-menu"
